@@ -7,6 +7,7 @@ use DvEvilQueueBundle\Exception\ApiServiceException;
 use DvEvilQueueBundle\Service\Caller\Request;
 use DvEvilQueueBundle\Service\Caller\Response;
 use Exception;
+use RuntimeException;
 
 class EvilService
 {
@@ -48,13 +49,21 @@ class EvilService
 
     public function enqueue(Request $request, $queueName = 'general', $priority = 0): string
     {
+        $requestParam = json_encode(
+            $request->getRequestParam(),
+            JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION
+        );
+        if ($requestParam === false) {
+            throw new RuntimeException('Unable to encode queue request parameters: ' . json_last_error_msg());
+        }
+
         $data = [
             'name' => $queueName,
             'priority' => $priority,
             'protocol' => $request->getProtocol(),
             'url' => $request->getUrl(),
             'method' => $request->getMethod(),
-            'request_param' => $request->isJsonRpc() ? json_encode($request->getRequestParam(), JSON_UNESCAPED_UNICODE) : serialize($request->getRequestParam()),
+            'request_param' => $requestParam,
             'create_date' => date('Y-m-d H:i:s'),
             'request_timeout' => $request->getRequestTimeout(),
         ];

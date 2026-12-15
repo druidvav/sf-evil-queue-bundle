@@ -1,6 +1,8 @@
 <?php
 namespace DvEvilQueueBundle\Service\Caller;
 
+use RuntimeException;
+
 class Request
 {
     const PROTOCOL_XML_RPC = 'xmlrpc';
@@ -23,13 +25,17 @@ class Request
         } else {
             $protocol = self::PROTOCOL_XML_RPC;
         }
-        if (substr($request['request_param'], 0, 1) == '['
-            || substr($request['request_param'], 0, 1) == '{') {
-            $requestParam = json_decode($request['request_param'], true);
+        $payload = ltrim($request['request_param'] ?? '', " \t\r\n");
+        $firstCharacter = substr($payload, 0, 1);
+        if ($firstCharacter === '[' || $firstCharacter === '{') {
+            $requestParam = json_decode($payload, true);
         } else {
-            $requestParam = @unserialize($request['request_param']);
+            $requestParam = @unserialize($payload, ['allowed_classes' => false]);
         }
-        $object = new self($protocol, $request['url'], $request['method'], (array) $requestParam);
+        if (!is_array($requestParam)) {
+            throw new RuntimeException('Invalid queue request parameters');
+        }
+        $object = new self($protocol, $request['url'], $request['method'], $requestParam);
         if (!empty($request['request_timeout'])) $object->setTimeout($request['request_timeout']);
         if ($object->isJsonRpc() && isset($request['comment'])
             && preg_match('/\Ajsonrpc_id_suffix=(.+)\z/s', $request['comment'], $matches)) {
